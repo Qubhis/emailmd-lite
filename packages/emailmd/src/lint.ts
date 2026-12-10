@@ -37,6 +37,9 @@ const PREHEADER_MAX = 100;
 
 const GENERIC_LINK_TEXT = new Set(['click here', 'here', 'this', 'link']);
 
+/** Rule id for links that share their text but point to different destinations. */
+export const AMBIGUOUS_LINK_RULE = 'ambiguous-link-text';
+
 const SPAM_PHRASES = [
   'act now',
   'buy now',
@@ -167,6 +170,17 @@ function hasTemplateToken(value: string): boolean {
 
 type Token = ReturnType<MarkdownIt['parse']>[number];
 
+/** Collects the text content of the link opening at `children[index]`. */
+function collectLinkText(children: Token[], index: number): string {
+  const parts: string[] = [];
+  let j = index + 1;
+  while (j < children.length && children[j].type !== 'link_close') {
+    if (children[j].type === 'text') parts.push(children[j].content);
+    j++;
+  }
+  return parts.join('');
+}
+
 /** The plain text of the link that opens at `children[start]`, up to its `link_close`. */
 function linkTextAt(children: Token[], start: number): string {
   let text = '';
@@ -196,6 +210,8 @@ export async function lint(markdown: string, options?: LintOptions): Promise<Lin
 
   // --- Token-based checks (accurate source lines) ---
   const tokens = md.parse(content, {});
+  // First destination seen for each link text, keyed by normalized text.
+  const linkTargets = new Map<string, string>();
   for (const token of tokens) {
     if (token.type !== 'inline' || !token.children) continue;
     const line = (token.map?.[0] ?? 0) + 1 + lineOffset;
@@ -254,6 +270,28 @@ export async function lint(markdown: string, options?: LintOptions): Promise<Lin
             message: `Link text "${text.trim()}" says nothing out of context — describe the destination instead.`,
             line,
           });
+        }
+        // markdown-it percent-encodes hrefs (`{{` -> `%7B%7B`), so decode before looking for tokens.
+        let decodedHref = href;
+        try {
+          decodedHref = decodeURI(href);
+        } catch {
+          // Malformed escape sequence: check the href as written.
+        }
+        if (!hasTemplateToken(decodedHref)) {
+          const label = collectLinkText(token.children, i).trim();
+          const key = label.toLowerCase();
+          const first = linkTargets.get(key);
+          if (key && first === undefined) {
+            linkTargets.set(key, href);
+          } else if (key && first !== href) {
+            findings.push({
+              rule: AMBIGUOUS_LINK_RULE,
+              severity: 'suggestion',
+              message: `Link text "${label}" is also used for ${first} — links that read the same should go to the same place.`,
+              line,
+            });
+          }
         }
       }
     }
