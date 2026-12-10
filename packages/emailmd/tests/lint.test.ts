@@ -45,6 +45,25 @@ describe('lint', async () => {
     expect(f?.message).toContain('click here');
   });
 
+  it('flags the same link text pointing to different URLs, on the second link', async () => {
+    const findings = await lint(`${CLEAN}\n\n[Read more](https://example.com/a)\n\n[Read More](https://example.com/b)`);
+    const ambiguous = findings.filter((x) => x.rule === 'ambiguous-link-text');
+    expect(ambiguous).toHaveLength(1);
+    expect(ambiguous[0].severity).toBe('suggestion');
+    expect(ambiguous[0].line).toBe(13);
+    expect(ambiguous[0].message).toContain('https://example.com/a');
+  });
+
+  it('does not flag repeated link text with the same URL', async () => {
+    const findings = await lint(`${CLEAN}\n\n[Read more](https://example.com/a)\n\n[Read more](https://example.com/a)`);
+    expect(rules(findings)).not.toContain('ambiguous-link-text');
+  });
+
+  it('skips template-token URLs when comparing link text', async () => {
+    const findings = await lint(`${CLEAN}\n\n[Read more]({{article_url}})\n\n[Read more](https://example.com/a)`);
+    expect(rules(findings)).not.toContain('ambiguous-link-text');
+  });
+
   it('flags placeholder-host images as suggestions', async () => {
     const findings = await lint(`${CLEAN}\n\n![Banner](https://picsum.photos/seed/banner/800/400)`);
     const f = findings.find((x) => x.rule === 'placeholder-image');
