@@ -259,6 +259,15 @@ describe('cli', () => {
       expect(run(['lint', '--strict'], suggestionsOnly).status).toBe(1);
     });
 
+    it('prints only warnings with --quiet and keeps the exit code', () => {
+      const input = `${CLEAN}\n\n[Docs](http://example.com/docs)\n\n[click here](https://example.com/x)\n\n[here](https://example.com/y)`;
+      const { stdout, status } = run(['lint', '--quiet'], input);
+      expect(stdout).toContain('insecure-link');
+      expect(stdout).not.toContain('suggestion  ');
+      expect(stdout).not.toContain('link-text');
+      expect(status).toBe(1);
+    });
+
     it('resolves includes via --partials when linting', () => {
       const { stdout, status } = run(
         ['lint', '-p', resolve(__dirname, 'fixtures/partials')],

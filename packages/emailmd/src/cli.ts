@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { render, lint, type LintFinding } from './index.js';
+import { formatFindings, QUIET_FLAG } from './cli-format.js';
 
 const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf-8'),
@@ -40,6 +41,7 @@ Options:
                     blocks/legal) or a single .md file. Repeatable;
                     later paths win on name collisions.
   --strict          Lint only: exit non-zero on suggestions as well
+  --quiet           Lint only: print warnings, hide suggestions
   -h, --help        Show this help message
   -v, --version     Show version number
 
@@ -53,6 +55,7 @@ Examples:
   emailmd input.md --partials ./partials
   emailmd input.md -p ./partials -p ./extra/legal.md
   emailmd lint input.md
+  emailmd lint input.md --quiet
   emailmd mcp --partials ./partials
   echo "# Hello" | emailmd
 `.trimStart();
@@ -94,6 +97,14 @@ function readStdin(): Promise<string> {
   });
 }
 
+/** Count-aware noun for lint output: `1 suggestion`, `3 suggestions`. */
+function pluralize(n: number, noun: string): string {
+  if (n === 1) {
+    return `${n} ${noun}`;
+  }
+  return `${n} ${noun}s`;
+}
+
 /** `1 warning`, `2 warnings`. */
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -112,6 +123,7 @@ async function main(): Promise<void> {
         'escape-html': { type: 'boolean', default: false },
         partials: { type: 'string', short: 'p', multiple: true },
         strict: { type: 'boolean', default: false },
+        [QUIET_FLAG]: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
         version: { type: 'boolean', short: 'v', default: false },
       },
@@ -204,14 +216,14 @@ async function main(): Promise<void> {
       process.stdout.write('No problems found.\n');
       return;
     }
-    const lineWidth = Math.max(...findings.map((f) => String(f.line ?? '').length), 1);
-    for (const f of findings) {
-      const line = String(f.line ?? '-').padStart(lineWidth);
-      process.stdout.write(`  ${line}  ${f.severity.padEnd(10)}  ${f.message}  (${f.rule})\n`);
-    }
+    const quiet = values[QUIET_FLAG] === true;
+    process.stdout.write(formatFindings(findings, { quiet }));
     const warningCount = findings.filter((f: LintFinding) => f.severity === 'warning').length;
     const suggestionCount = findings.length - warningCount;
     process.stdout.write(`\n${plural(findings.length, 'problem')} (${plural(warningCount, 'warning')}, ${plural(suggestionCount, 'suggestion')})\n`);
+    if (quiet && suggestionCount > 0) {
+      process.stdout.write(`${pluralize(suggestionCount, 'suggestion')} hidden (--quiet)\n`);
+    }
     if (warningCount > 0 || (values.strict === true && findings.length > 0)) {
       process.exitCode = 1;
     }
