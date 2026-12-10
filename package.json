@@ -1,0 +1,19 @@
+{
+  "name": "emailmd-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "packageManager": "npm@10.9.4",
+  "optionalDependencies": {
+    "@rollup/rollup-linux-x64-gnu": "^4"
+  },
+  "devDependencies": {
+    "turbo": "^2"
+  },
+  "scripts": {
+    "build": "turbo build",
+    "test": "turbo test",
+    "lint": "turbo lint"
+  }
+}
