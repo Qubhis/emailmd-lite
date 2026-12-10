@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import { decodeHTMLStrict } from 'entities';
+import { isFilenameLike, isGenericAlt } from './alt-text.js';
 import { extractFrontmatter } from './frontmatter.js';
 import { render } from './index.js';
 import { stripHidden } from './plaintext.js';
@@ -160,6 +161,15 @@ function imageFormatIssue(url: string): Pick<LintFinding, 'severity' | 'message'
 // and line maps, and must not share state with the render parser.
 const md = new MarkdownIt({ html: true, linkify: true });
 
+/** True when alt text contains a template tag — the app fills it in at send time, so its final wording is unknown. */
+function altHasTemplateTag(alt: string): boolean {
+  const delimiters = ['{{', '{%', '${', '%%', '[[', '*|'];
+  for (const d of delimiters) {
+    if (alt.indexOf(d) !== -1) return true;
+  }
+  return false;
+}
+
 /** True when the value contains a pass-through template token — URLs containing one are the app's responsibility. */
 function hasTemplateToken(value: string): boolean {
   return ['{{', '{%', '${', '%%', '[[', '*|'].some((d) => value.includes(d));
@@ -212,6 +222,23 @@ export async function lint(markdown: string, options?: LintOptions): Promise<Lin
             message: 'Image is missing alt text — screen readers and blocked-image clients show nothing.',
             line,
           });
+        } else if (!altHasTemplateTag(child.content)) {
+          const alt = child.content.trim();
+          if (isFilenameLike(alt)) {
+            findings.push({
+              rule: 'alt-text-quality',
+              severity: 'suggestion',
+              message: `Alt text "${alt}" looks like a file name — describe what the image shows.`,
+              line,
+            });
+          } else if (isGenericAlt(alt)) {
+            findings.push({
+              rule: 'alt-text-quality',
+              severity: 'suggestion',
+              message: `Alt text "${alt}" says nothing about the image — describe what it shows.`,
+              line,
+            });
+          }
         }
         if (src.startsWith('http://') && !hasTemplateToken(src)) {
           findings.push({

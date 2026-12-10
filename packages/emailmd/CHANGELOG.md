@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`alt-text-quality` lint rule.** A suggestion for images whose alt text is a file name (`IMG_1234.png`) or a generic word like "image" or "photo". Screen readers read it aloud and blocked-image clients show it, so it should say what the image shows. Empty alt text is still reported by `image-alt` only, and alt text with a template tag is skipped.
+
 ## [0.13.3] — 2026-11-13
 
 ### Security
