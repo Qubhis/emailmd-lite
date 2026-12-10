@@ -28,6 +28,31 @@ describe('lint', async () => {
     expect(f?.line).toBe(11);
   });
 
+  it('suggests better alt text for generic words, with the source line', async () => {
+    const findings = await lint(`${CLEAN}\n\n![image](https://example.com/a.png)`);
+    const f = findings.find((x) => x.rule === 'alt-text-quality');
+    expect(f?.severity).toBe('suggestion');
+    expect(f?.message).toContain('"image"');
+    expect(f?.line).toBe(11);
+  });
+
+  it('suggests better alt text for file names', async () => {
+    const findings = await lint(`${CLEAN}\n\n![IMG_1234.png](https://example.com/a.png)`);
+    const f = findings.find((x) => x.rule === 'alt-text-quality');
+    expect(f?.message).toContain('looks like a file name');
+  });
+
+  it('leaves empty alt text to image-alt', async () => {
+    const findings = await lint(`${CLEAN}\n\n![](https://example.com/a.png)`);
+    expect(rules(findings)).toContain('image-alt');
+    expect(rules(findings)).not.toContain('alt-text-quality');
+  });
+
+  it('does not flag alt text made of template tags', async () => {
+    const findings = await lint(`${CLEAN}\n\n![{{product_name}}](https://example.com/a.png)`);
+    expect(rules(findings)).not.toContain('alt-text-quality');
+  });
+
   it('flags http:// links and images', async () => {
     const findings = await lint(`${CLEAN}\n\n[a](http://x.com)\n\n![pic](http://x.com/i.png)`);
     expect(rules(findings).filter((r) => r === 'insecure-link')).toHaveLength(2);
